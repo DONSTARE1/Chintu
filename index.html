@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chintu AI - Universal Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .dark body { background-color: #131314; color: #e3e3e3; }
+        .light body { background-color: #ffffff; color: #1f1f1f; }
+
+        /* Mobile safe height */
+        .app-container {
+            display: flex;
+            height: 100dvh; /* Dynamic viewport height for mobile browsers */
+            overflow: hidden;
+        }
+
+        /* Message Bubbles */
+        .message-user {
+            background-color: #f0f4f9;
+            border-radius: 1.5rem 1.5rem 0.25rem 1.5rem;
+        }
+        .dark .message-user {
+            background-color: #2b2b2b;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+
+        #loading {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: white;
+            z-index: 9999;
+            font-weight: 500;
+        }
+        .dark #loading { background: #131314; color: white; }
+
+        /* Sidebar transition */
+        .sidebar {
+            transition: transform 0.3s ease-in-out;
+            z-index: 50;
+        }
+
+        pre {
+            background: #1e1e1e;
+            color: #dcdcdc;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+            margin: 0.5rem 0;
+        }
+        code { font-family: monospace; }
+        
+        /* Typing cursor */
+        .typing::after {
+            content: "▊";
+            animation: blink 1s steps(2, start) infinite;
+        }
+        @keyframes blink { to { visibility: hidden; } }
+    </style>
+</head>
+<body class="bg-white dark:bg-[#131314] text-gray-900 dark:text-gray-100">
+
+    <div id="loading">✨ Initializing Chintu...</div>
+
+    <div id="app" class="app-container hidden">
+        <aside id="sidebar" class="sidebar fixed inset-y-0 left-0 w-72 bg-[#f0f4f9] dark:bg-[#1e1f20] transform -translate-x-full lg:translate-x-0 lg:static border-r border-gray-200 dark:border-gray-800 flex flex-col">
+            <div class="p-4 flex items-center justify-between">
+                <button onclick="createNewChat()" class="flex items-center gap-3 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 px-4 py-3 rounded-full hover:shadow-md transition w-full font-medium">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    New Chat
+                </button>
+            </div>
+            
+            <div id="chat-list" class="flex-1 overflow-y-auto px-3 space-y-1">
+                </div>
+
+            <div class="p-4 border-t border-gray-200 dark:border-gray-800 space-y-2">
+                <button onclick="toggleDarkMode()" class="flex items-center gap-3 w-full p-2 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-lg transition">
+                    <span id="dark-mode-icon">🌙</span> Dark Mode
+                </button>
+                <button onclick="openSettings()" class="flex items-center gap-3 w-full p-2 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-lg transition">
+                    ⚙️ Settings
+                </button>
+            </div>
+        </aside>
+
+        <div id="overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-40 hidden lg:hidden"></div>
+
+        <main class="flex-1 flex flex-col relative w-full overflow-hidden">
+            <header class="h-16 flex items-center justify-between px-4 lg:px-6">
+                <div class="flex items-center gap-3">
+                    <button onclick="toggleSidebar()" class="lg:hidden p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                    </button>
+                    <h1 class="text-xl font-medium text-blue-600 dark:text-blue-400">Chintu</h1>
+                </div>
+            </header>
+
+            <div id="chat-container" class="flex-1 overflow-y-auto p-4 lg:p-8 space-y-6 pb-32">
+                <div id="welcome-screen" class="h-full flex flex-col items-center justify-center text-center space-y-4 py-20">
+                    <h2 class="text-4xl font-semibold bg-gradient-to-r from-blue-500 via-purple-500 to-red-500 bg-clip-text text-transparent">Hello, I'm Chintu</h2>
+                    <p class="text-gray-500 dark:text-gray-400 max-w-md">How can I help you today? Setup your API key in settings to start chatting.</p>
+                </div>
+            </div>
+
+            <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-white via-white dark:from-[#131314] dark:via-[#131314] to-transparent">
+                <div class="max-w-3xl mx-auto relative group">
+                    <textarea 
+                        id="user-input" 
+                        rows="1" 
+                        placeholder="Message Chintu..." 
+                        class="w-full bg-[#f0f4f9] dark:bg-[#1e1f20] border-none rounded-2xl py-4 pl-6 pr-14 focus:ring-2 focus:ring-blue-500 resize-none overflow-hidden"
+                        oninput="this.style.height = '';this.style.height = this.scrollHeight + 'px'"
+                    ></textarea>
+                    <button id="send-btn" onclick="sendMessage()" class="absolute right-3 bottom-3 p-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                    </button>
+                </div>
+                <p class="text-[10px] text-center mt-2 text-gray-400">Chintu may display inaccurate info, including about people, so double-check its responses.</p>
+            </div>
+        </main>
+    </div>
+
+    <div id="settings-modal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div class="bg-white dark:bg-[#1e1f20] w-full max-w-md rounded-3xl p-6 shadow-2xl">
+            <h3 class="text-2xl font-semibold mb-6">Settings</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">OpenRouter API Key</label>
+                    <input type="password" id="api-key-input" class="w-full p-3 bg-gray-100 dark:bg-[#131314] rounded-xl border-none focus:ring-2 focus:ring-blue-500" placeholder="sk-or-...">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">Model Name</label>
+                    <input type="text" id="model-input" class="w-full p-3 bg-gray-100 dark:bg-[#131314] rounded-xl border-none focus:ring-2 focus:ring-blue-500" placeholder="deepseek/deepseek-r1:free">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">System Prompt</label>
+                    <textarea id="system-prompt-input" rows="3" class="w-full p-3 bg-gray-100 dark:bg-[#131314] rounded-xl border-none focus:ring-2 focus:ring-blue-500" placeholder="You are a helpful assistant named Chintu."></textarea>
+                </div>
+            </div>
+            <div class="mt-8 flex gap-3">
+                <button onclick="saveSettings()" class="flex-1 bg-blue-600 text-white py-3 rounded-xl font-medium hover:bg-blue-700">Save Changes</button>
+                <button onclick="closeSettings()" class="flex-1 bg-gray-200 dark:bg-gray-800 py-3 rounded-xl font-medium">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- State Management ---
+        let state = {
+            chats: JSON.parse(localStorage.getItem('chintu_chats')) || [],
+            currentChatId: null,
+            apiKey: localStorage.getItem('chintu_api_key') || '',
+            model: localStorage.getItem('chintu_model') || 'deepseek/deepseek-r1:free',
+            systemPrompt: localStorage.getItem('chintu_system_prompt') || 'You are a helpful AI assistant named Chintu.',
+            isDarkMode: localStorage.getItem('chintu_theme') === 'dark'
+        };
+
+        // --- Initialization ---
+        window.onload = () => {
+            const loading = document.getElementById('loading');
+            const app = document.getElementById('app');
+            
+            // Apply theme
+            if (state.isDarkMode) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('dark-mode-icon').innerText = '☀️';
+            }
+
+            renderChatList();
+            
+            // Logic to prevent blank page
+            setTimeout(() => {
+                loading.style.display = 'none';
+                app.classList.remove('hidden');
+            }, 500);
+
+            // Textarea Enter key handling
+            document.getElementById('user-input').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+        };
+
+        // --- Core Functions ---
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('overlay');
+            const isHidden = sidebar.classList.contains('-translate-x-full');
+            
+            if (isHidden) {
+                sidebar.classList.remove('-translate-x-full');
+                overlay.classList.remove('hidden');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                overlay.classList.add('hidden');
+            }
+        }
+
+        function toggleDarkMode() {
+            state.isDarkMode = !state.isDarkMode;
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('chintu_theme', state.isDarkMode ? 'dark' : 'light');
+            document.getElementById('dark-mode-icon').innerText = state.isDarkMode ? '☀️' : '🌙';
+        }
+
+        function openSettings() {
+            document.getElementById('api-key-input').value = state.apiKey;
+            document.getElementById('model-input').value = state.model;
+            document.getElementById('system-prompt-input').value = state.systemPrompt;
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettings() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function saveSettings() {
+            state.apiKey = document.getElementById('api-key-input').value.trim();
+            state.model = document.getElementById('model-input').value.trim() || 'deepseek/deepseek-r1:free';
+            state.systemPrompt = document.getElementById('system-prompt-input').value.trim();
+            
+            localStorage.setItem('chintu_api_key', state.apiKey);
+            localStorage.setItem('chintu_model', state.model);
+            localStorage.setItem('chintu_system_prompt', state.systemPrompt);
+            
+            closeSettings();
+        }
+
+        function createNewChat() {
+            const newChat = {
+                id: Date.now(),
+                title: 'New Chat',
+                messages: []
+            };
+            state.chats.unshift(newChat);
+            saveChats();
+            loadChat(newChat.id);
+            if (window.innerWidth < 1024) toggleSidebar();
+        }
+
+        function loadChat(id) {
+            state.currentChatId = id;
+            const chat = state.chats.find(c => c.id === id);
+            const container = document.getElementById('chat-container');
+            const welcome = document.getElementById('welcome-screen');
+            
+            container.innerHTML = '';
+            
+            if (!chat || chat.messages.length === 0) {
+                container.appendChild(welcome);
+            } else {
+                chat.messages.forEach(msg => appendMessageUI(msg.role, msg.content));
+            }
+            
+            renderChatList();
+        }
+
+        function deleteChat(id, event) {
+            event.stopPropagation();
+            state.chats = state.chats.filter(c => c.id !== id);
+            if (state.currentChatId === id) state.currentChatId = null;
+            saveChats();
+            loadChat(state.currentChatId);
+        }
+
+        function saveChats() {
+            localStorage.setItem('chintu_chats', JSON.stringify(state.chats));
+            renderChatList();
+        }
+
+        function renderChatList() {
+            const list = document.getElementById('chat-list');
+            list.innerHTML = '';
+            state.chats.forEach(chat => {
+                const activeClass = state.currentChatId === chat.id ? 'bg-gray-200 dark:bg-gray-800' : '';
+                list.innerHTML += `
+                    <div onclick="loadChat(${chat.id})" class="group flex items-center justify-between p-3 rounded-xl cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-800 transition ${activeClass}">
+                        <div class="flex items-center gap-3 overflow-hidden">
+                            <span>💬</span>
+                            <span class="truncate text-sm font-medium">${chat.title}</span>
+                        </div>
+                        <button onclick="deleteChat(${chat.id}, event)" class="opacity-0 group-hover:opacity-100 p-1 hover:text-red-500 transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        </button>
+                    </div>
+                `;
+            });
+        }
+
+        function appendMessageUI(role, content, isStreaming = false) {
+            const container = document.getElementById('chat-container');
+            const welcome = document.getElementById('welcome-screen');
+            if (welcome) welcome.remove();
+
+            const isUser = role === 'user';
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `flex ${isUser ? 'justify-end' : 'justify-start'} w-full animate-fade-in`;
+            
+            const innerHtml = `
+                <div class="max-w-[85%] lg:max-w-[70%] flex flex-col ${isUser ? 'items-end' : 'items-start'}">
+                    <div class="px-4 py-3 ${isUser ? 'message-user' : ''} text-sm lg:text-base prose dark:prose-invert">
+                        ${isUser ? content : marked.parse(content)}
+                    </div>
+                </div>
+            `;
+            
+            msgDiv.innerHTML = innerHtml;
+            container.appendChild(msgDiv);
+            container.scrollTop = container.scrollHeight;
+            return msgDiv.querySelector('.prose');
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('user-input');
+            const text = input.value.trim();
+            if (!text) return;
+            if (!state.apiKey) {
+                alert("Please add an OpenRouter API key in settings!");
+                openSettings();
+                return;
+            }
+
+            // Create chat if none active
+            if (!state.currentChatId) {
+                const newId = Date.now();
+                state.chats.unshift({ id: newId, title: text.substring(0, 30), messages: [] });
+                state.currentChatId = newId;
+            }
+
+            const currentChat = state.chats.find(c => c.id === state.currentChatId);
+            
+            // Add User Msg to State & UI
+            currentChat.messages.push({ role: 'user', content: text });
+            appendMessageUI('user', text);
+            input.value = '';
+            input.style.height = 'auto';
+
+            // Prepare AI message
+            const aiMsgElement = appendMessageUI('assistant', '...');
+            aiMsgElement.classList.add('typing');
+            let fullAiContent = "";
+
+            try {
+                const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${state.apiKey}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        model: state.model,
+                        messages: [
+                            { role: "system", content: state.systemPrompt },
+                            ...currentChat.messages
+                        ],
+                        stream: true
+                    })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                aiMsgElement.innerText = "";
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+                    
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            const dataStr = line.slice(6);
+                            if (dataStr === '[DONE]') break;
+                            try {
+                                const data = JSON.parse(dataStr);
+                                const content = data.choices[0].delta.content || "";
+                                fullAiContent += content;
+                                aiMsgElement.innerHTML = marked.parse(fullAiContent);
+                                document.getElementById('chat-container').scrollTop = document.getElementById('chat-container').scrollHeight;
+                            } catch (e) {}
+                        }
+                    }
+                }
+
+                aiMsgElement.classList.remove('typing');
+                currentChat.messages.push({ role: 'assistant', content: fullAiContent });
+                saveChats();
+
+            } catch (error) {
+                aiMsgElement.innerText = "Error: " + error.message;
+                aiMsgElement.classList.remove('typing');
+            }
+        }
+    </script>
+</body>
+                                                                      </html>
+  
